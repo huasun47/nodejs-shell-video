@@ -1,11 +1,13 @@
 {
   "name": "nodejs-shell-video",
-  "version": "1.0.0",
-  "description": "命令行动画 Nodejs 版",
-  "main": "index.js",
+  "version": "2.0.0",
+  "description": "TypeScript 命令行字符画图片/视频客户端（支持自动终端微缩与自适应高分渲染）",
+  "main": "dist/index.js",
   "scripts": {
-    "run": "node index.js",
-    "split": "ffmpeg -i ./assets/60f1bcc6321e9fda43c173c84b0391.mp4 -r 15 ./assets/images/%d.png"
+    "build": "tsc && node dist/build-exe.js",
+    "typecheck": "tsc --noEmit",
+    "start": "npm run build && node dist/index.js",
+    "play": "npm run build && node dist/cli.js"
   },
   "author": "huasan47",
   "license": "ISC",
@@ -13,5 +15,9 @@
     "jimp": "^0.16.2",
     "sharp": "^0.31.1",
     "shelljs": "^0.8.5"
+  },
+  "devDependencies": {
+    "@types/node": "^25.0.0",
+    "typescript": "^5.8.0"
   }
 }
