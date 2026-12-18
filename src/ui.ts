@@ -812,6 +812,16 @@ export function renderDesktopHtml(): string {
       setStatus("已关闭输出终端窗口。");
     });
 
+    // Keep local server alive while UI window is open; exit cleanly on close
+    const sendHeartbeat = () => {
+      fetch("/api/heartbeat", { method: "POST" }).catch(() => {});
+    };
+    sendHeartbeat();
+    setInterval(sendHeartbeat, 4000);
+    window.addEventListener("pagehide", () => {
+      navigator.sendBeacon("/api/shutdown");
+    });
+
     init();
   </script>
 </body>

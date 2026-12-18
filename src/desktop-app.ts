@@ -94,23 +94,13 @@ function launchGpuPlayerWindow(
   const edgeExe = findEdgeExecutable();
 
   if (edgeExe) {
-    const gpuProfileDir = path.join(
-      process.env.LOCALAPPDATA || os.tmpdir(),
-      "nodejs-shell-video-gpu-player"
-    );
-    fs.mkdirSync(gpuProfileDir, { recursive: true });
-    const firstRunFile = path.join(gpuProfileDir, "First Run");
-    if (!fs.existsSync(firstRunFile)) {
-      fs.writeFileSync(firstRunFile, "", "utf8");
-    }
-
     const out = execFileSync(
       conctlPath,
       [
         "--open-app",
         edgeExe,
         url,
-        gpuProfileDir,
+        "",
         String(winWidth),
         String(winHeight),
         String(posX),
@@ -469,6 +459,18 @@ export async function startDesktopApp(options?: {
         return;
       }
 
+      if (req.method === "POST" && urlObj.pathname === "/api/heartbeat") {
+        markUiAlive();
+        sendJson(res, 200, { ok: true });
+        return;
+      }
+
+      if (req.method === "POST" && urlObj.pathname === "/api/shutdown") {
+        scheduleUiShutdown();
+        sendJson(res, 200, { ok: true });
+        return;
+      }
+
       sendJson(res, 404, { ok: false, error: "Not found" });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -487,12 +489,43 @@ export async function startDesktopApp(options?: {
   actualPort = typeof addr === "object" && addr ? addr.port : listenPort;
   const appUrl = `http://127.0.0.1:${actualPort}`;
 
+  let uiConnected = false;
+  let lastHeartbeatAt = Date.now();
+  let shutdownTimer: NodeJS.Timeout | null = null;
+  let heartbeatWatchdog: NodeJS.Timeout | null = null;
+
+  const triggerShutdown = () => {
+    if (shutdownTimer) clearTimeout(shutdownTimer);
+    if (heartbeatWatchdog) clearInterval(heartbeatWatchdog);
+    stopActiveTerminal();
+    server.close();
+    process.exit(0);
+  };
+
+  const markUiAlive = () => {
+    uiConnected = true;
+    lastHeartbeatAt = Date.now();
+    if (shutdownTimer) {
+      clearTimeout(shutdownTimer);
+      shutdownTimer = null;
+    }
+  };
+
+  const scheduleUiShutdown = () => {
+    if (options?.openWindow === false) return;
+    if (shutdownTimer) clearTimeout(shutdownTimer);
+    shutdownTimer = setTimeout(() => {
+      triggerShutdown();
+    }, 1500);
+  };
+
   if (options?.openWindow !== false) {
-    openStandaloneDesktopWindow(appUrl, () => {
-      stopActiveTerminal();
-      server.close();
-      process.exit(0);
-    });
+    openStandaloneDesktopWindow(appUrl);
+    heartbeatWatchdog = setInterval(() => {
+      if (uiConnected && Date.now() - lastHeartbeatAt > 15000) {
+        triggerShutdown();
+      }
+    }, 3000);
   }
 
   return { port: actualPort, url: appUrl, server };
@@ -510,40 +543,21 @@ export async function launchDirectGpuCliSession(
   });
 }
 
-function openStandaloneDesktopWindow(url: string, onWindowClosed: () => void): void {
+function openStandaloneDesktopWindow(url: string): void {
   const edgeExe = findEdgeExecutable();
 
   if (edgeExe) {
-    const profileDir = path.join(
-      process.env.LOCALAPPDATA || os.tmpdir(),
-      "nodejs-shell-video-client-ui-v2"
+    const child = spawn(
+      edgeExe,
+      [
+        `--app=${url}`,
+        "--window-size=980,785",
+        "--no-first-run",
+        "--no-default-browser-check"
+      ],
+      { detached: true, stdio: "ignore", windowsHide: true }
     );
-    fs.mkdirSync(profileDir, { recursive: true });
-    const firstRunFile = path.join(profileDir, "First Run");
-    if (!fs.existsSync(firstRunFile)) {
-      fs.writeFileSync(firstRunFile, "", "utf8");
-    }
-
-    const psCmd = `
-$p = Start-Process -FilePath '${edgeExe.replace(/'/g, "''")}' -ArgumentList @(
-  '--app=${url}',
-  '--user-data-dir=${profileDir.replace(/'/g, "''")}',
-  '--window-size=980,785',
-  '--disable-extensions',
-  '--no-first-run',
-  '--no-default-browser-check'
-) -WindowStyle Normal -PassThru
-if ($p) { $p.WaitForExit() }
-`;
-    const encoded = Buffer.from(psCmd, "utf16le").toString("base64");
-    const uiProc = spawn(
-      "powershell.exe",
-      ["-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded],
-      { windowsHide: true, stdio: "ignore" }
-    );
-    uiProc.on("close", () => {
-      onWindowClosed();
-    });
+    child.unref();
     return;
   }
 

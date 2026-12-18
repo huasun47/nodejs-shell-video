@@ -110,9 +110,10 @@ public static class Program {
             string h = args[5];
             string x = args[6];
             string y = args[7];
+            string profileArg = string.IsNullOrEmpty(profileDir) ? "" : " --user-data-dir=\"" + profileDir + "\"";
             var psi = new ProcessStartInfo {
                 FileName = edgeExe,
-                Arguments = "--app=\"" + url + "\" --user-data-dir=\"" + profileDir + "\" --window-size=" + w + "," + h + " --window-position=" + x + "," + y + " --disable-extensions --no-first-run --no-default-browser-check",
+                Arguments = "--app=\"" + url + "\"" + profileArg + " --window-size=" + w + "," + h + " --window-position=" + x + "," + y + " --no-first-run --no-default-browser-check",
                 UseShellExecute = true,
                 WindowStyle = ProcessWindowStyle.Normal
             };
